@@ -223,8 +223,17 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
         <table>, a browser splitting this block across a print page repeats
         <thead> on the new page and can misplace a split <td>'s overflow text
         under the wrong column. A plain div just flows normally across pages.
+
+        break-inside/page-break-inside: avoid keeps the whole block on one
+        page instead of letting the print engine cut it mid-list — without
+        this, a long terms list that doesn't quite fit the remaining space on
+        a page gets split there anyway, leaving a stray border + page-gap
+        between two points that otherwise look like they belong together.
       */}
-      <div className="border-x border-b border-black text-black text-[9.5px]">
+      <div
+        className="border-x border-b border-black text-black text-[9.5px]"
+        style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+      >
         <div className="font-extrabold uppercase py-1 px-2 border-b border-black">
           NOTE : CIVIL WORKS , WALL PAPERS & GLASS WORK NOT INCLUDED IN THIS ESTIMATION .
         </div>
@@ -240,7 +249,7 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
           <div className="py-1 px-2">
             <div className="font-extrabold uppercase mb-0.5">Terms &amp; Conditions</div>
             {termsLines.map((line, idx) => (
-              <div key={idx} className="font-medium">{line}</div>
+              <div key={idx} className="font-medium" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>{line}</div>
             ))}
           </div>
         )}
