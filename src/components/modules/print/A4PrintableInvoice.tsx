@@ -23,6 +23,18 @@ const formatDimension = (value: unknown, valueFt: number | undefined, unit: stri
   return value ? String(value) : '-';
 };
 
+// Numbered terms are sometimes typed/pasted as one continuous line (e.g.
+// "3. foo 4. bar 5.baz") instead of one point per line. Split on each "N."
+// marker — but not a decimal like "1.5" — so every point always prints on
+// its own line regardless of how it was entered.
+const splitTermsIntoLines = (text: string | undefined): string[] => {
+  if (!text) return [];
+  return text
+    .split(/(?=\d{1,2}\.(?!\d))/g)
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+};
+
 export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
   const { currentQuotation } = useQuotationStore();
   const { project } = useProjectStore();
@@ -51,6 +63,7 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
   const grandTotal = activeSummary?.grandTotal || 0;
   const activePaymentTerms = isQuotationActive ? currentQuotation.paymentTerms : (project as any)?.paymentTerms;
   const activeTermsAndConditions = isQuotationActive ? currentQuotation.termsAndConditions : (project as any)?.termsAndConditions;
+  const termsLines = splitTermsIntoLines(activeTermsAndConditions);
 
   // Use the shared grouping utility: Space → Item Type → Items
   const spaceGroups = groupItemsBySpaceAndType(activeItems, activeSpaces);
@@ -213,33 +226,36 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
               {formatINR(grandTotal)}
             </td>
           </tr>
-
-          {/* Terms & Final Notes */}
-          <tr className="bg-white text-black font-extrabold text-[9.5px] border-b border-black">
-            <td colSpan={9} className="py-1 px-2 text-left uppercase">
-              NOTE : CIVIL WORKS , WALL PAPERS & GLASS WORK NOT INCLUDED IN THIS ESTIMATION .
-            </td>
-          </tr>
-
-          {activePaymentTerms && (
-            <tr className="bg-white text-black text-[9.5px] border-b border-black">
-              <td colSpan={9} className="py-1 px-2 text-left">
-                <span className="font-extrabold uppercase">Payment Terms: </span>
-                <span className="font-semibold">{activePaymentTerms}</span>
-              </td>
-            </tr>
-          )}
-
-          {activeTermsAndConditions && (
-            <tr className="bg-white text-black text-[9.5px]">
-              <td colSpan={9} className="py-1 px-2 text-left">
-                <div className="font-extrabold uppercase mb-0.5">Terms &amp; Conditions</div>
-                <div className="font-medium whitespace-pre-wrap">{activeTermsAndConditions}</div>
-              </td>
-            </tr>
-          )}
         </tbody>
       </table>
+
+      {/*
+        3. Terms & Final Notes — kept OUTSIDE the <table> on purpose. Inside a
+        <table>, a browser splitting this block across a print page repeats
+        <thead> on the new page and can misplace a split <td>'s overflow text
+        under the wrong column. A plain div just flows normally across pages.
+      */}
+      <div className="border-x border-b border-black text-black text-[9.5px]">
+        <div className="font-extrabold uppercase py-1 px-2 border-b border-black">
+          NOTE : CIVIL WORKS , WALL PAPERS & GLASS WORK NOT INCLUDED IN THIS ESTIMATION .
+        </div>
+
+        {activePaymentTerms && (
+          <div className="py-1 px-2 border-b border-black">
+            <span className="font-extrabold uppercase">Payment Terms: </span>
+            <span className="font-semibold">{activePaymentTerms}</span>
+          </div>
+        )}
+
+        {termsLines.length > 0 && (
+          <div className="py-1 px-2">
+            <div className="font-extrabold uppercase mb-0.5">Terms &amp; Conditions</div>
+            {termsLines.map((line, idx) => (
+              <div key={idx} className="font-medium">{line}</div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 });
