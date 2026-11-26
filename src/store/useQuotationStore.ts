@@ -151,6 +151,7 @@ interface QuotationState {
 
   // Charges, Discount, Tax, Terms
   updateTermsAndConditions: (terms: string) => void;
+  updatePaymentTerms: (terms: string) => void;
   updateAdditionalCharges: (charges: Partial<AdditionalCharges>) => void;
   updateDiscount: (discount: Partial<DiscountConfig>) => void;
   updateTax: (tax: Partial<TaxConfig>) => void;
@@ -538,6 +539,15 @@ export const useQuotationStore = create<QuotationState>((set, get) => {
         const updated = recalculateCurrent({
           ...state.currentQuotation,
           termsAndConditions: terms,
+        });
+        return { currentQuotation: updated };
+      }),
+
+    updatePaymentTerms: (terms) =>
+      set((state) => {
+        const updated = recalculateCurrent({
+          ...state.currentQuotation,
+          paymentTerms: terms,
         });
         return { currentQuotation: updated };
       }),

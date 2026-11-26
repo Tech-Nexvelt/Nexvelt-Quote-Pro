@@ -228,21 +228,31 @@ const loadSavedBuilderDraft = (quotation: Quotation) => {
             items: init.items,
           };
         }
-        return { ...defaults, termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions, items: init.items };
+        return {
+          ...defaults,
+          paymentTerms: quotation.paymentTerms || defaults.paymentTerms,
+          termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions,
+          items: init.items,
+        };
       }
     }
   } catch (err) {
     console.error('Failed to parse cached quotation draft:', err);
   }
   const fallback = resolveBuilderInit(null, quotation);
-  return { ...defaults, termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions, items: fallback.items };
+  return {
+    ...defaults,
+    paymentTerms: quotation.paymentTerms || defaults.paymentTerms,
+    termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions,
+    items: fallback.items,
+  };
 };
 
 export const NexveltQuoteProBuilder: React.FC = () => {
   const { setPrintPreviewOpen, addToast } = useUIStore();
   const { project, updateCustomerDetails, updateProjectDetails } = useProjectStore();
   const { company } = useCompanyStore();
-  const { setQuotationItems, updateTermsAndConditions, updateCustomerDetails: updateQuoteCustomer, currentQuotation } = useQuotationStore();
+  const { setQuotationItems, updateTermsAndConditions, updatePaymentTerms, updateCustomerDetails: updateQuoteCustomer, currentQuotation } = useQuotationStore();
 
   // Canonical customer source — read from currentQuotation (persisted), not project (resets each session)
   const customer = currentQuotation.customer;
@@ -289,6 +299,7 @@ export const NexveltQuoteProBuilder: React.FC = () => {
     try {
       setQuotationItems(items);
       updateTermsAndConditions(termsAndConditions);
+      updatePaymentTerms(paymentTerms);
       const payload = {
         quotationId: useQuotationStore.getState().currentQuotation.id,
         discountPercent,
@@ -304,7 +315,7 @@ export const NexveltQuoteProBuilder: React.FC = () => {
     } catch (err) {
       console.error('Failed to save quotation draft to storage:', err);
     }
-  }, [discountPercent, discountType, paymentTerms, termsAndConditions, items, setQuotationItems, updateTermsAndConditions]);
+  }, [discountPercent, discountType, paymentTerms, termsAndConditions, items, setQuotationItems, updateTermsAndConditions, updatePaymentTerms]);
 
   // A different quotation was loaded into the store while the builder is mounted
   // (e.g. opened from Recent Quotes): show that quotation, not the previous items.
@@ -322,7 +333,8 @@ export const NexveltQuoteProBuilder: React.FC = () => {
     }
     setItems(resolveBuilderInit(draft, q).items);
     setTermsAndConditions(q.termsAndConditions || initialDraft.termsAndConditions);
-  }, [activeQuotationId, initialDraft.termsAndConditions]);
+    setPaymentTerms(q.paymentTerms || initialDraft.paymentTerms);
+  }, [activeQuotationId, initialDraft.termsAndConditions, initialDraft.paymentTerms]);
 
   // The Quote Pro builder has no inputs for additional charges. Quotations created
   // before the defaults were zeroed carry a hidden 3,000 + 1,500 (exactly the old

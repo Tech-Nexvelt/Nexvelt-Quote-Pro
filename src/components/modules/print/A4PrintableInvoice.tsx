@@ -49,6 +49,8 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
   const companyTagline = company?.tagline || 'Home Interior Design Studio, We listen we create you enjoy';
 
   const grandTotal = activeSummary?.grandTotal || 0;
+  const activePaymentTerms = isQuotationActive ? currentQuotation.paymentTerms : (project as any)?.paymentTerms;
+  const activeTermsAndConditions = isQuotationActive ? currentQuotation.termsAndConditions : (project as any)?.termsAndConditions;
 
   // Use the shared grouping utility: Space → Item Type → Items
   const spaceGroups = groupItemsBySpaceAndType(activeItems, activeSpaces);
@@ -218,6 +220,24 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
               NOTE : CIVIL WORKS , WALL PAPERS & GLASS WORK NOT INCLUDED IN THIS ESTIMATION .
             </td>
           </tr>
+
+          {activePaymentTerms && (
+            <tr className="bg-white text-black text-[9.5px] border-b border-black">
+              <td colSpan={9} className="py-1 px-2 text-left">
+                <span className="font-extrabold uppercase">Payment Terms: </span>
+                <span className="font-semibold">{activePaymentTerms}</span>
+              </td>
+            </tr>
+          )}
+
+          {activeTermsAndConditions && (
+            <tr className="bg-white text-black text-[9.5px]">
+              <td colSpan={9} className="py-1 px-2 text-left">
+                <div className="font-extrabold uppercase mb-0.5">Terms &amp; Conditions</div>
+                <div className="font-medium whitespace-pre-wrap">{activeTermsAndConditions}</div>
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

@@ -119,6 +119,7 @@ export interface Quotation {
   notes?: string;
   terms?: string[];
   termsAndConditions?: string;
+  paymentTerms?: string;
   
   createdAt: string;
   updatedAt: string;
