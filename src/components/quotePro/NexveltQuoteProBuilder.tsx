@@ -21,6 +21,7 @@ import {
   PricingMethod,
 } from '@/core/engines/pricingEngine';
 import { resolveBuilderInit } from '@/utils/builderHydration';
+import { parseTermsToList, formatTermsList } from '@/utils/termsFormatting';
 import type { Quotation } from '@/types/quotation';
 import { calculateCommercialSummary } from '@/core/engines/summaryEngine';
 import { TemplateLibraryModal } from './TemplateLibraryModal';
@@ -193,12 +194,30 @@ const getCategoryIcon = (categoryName?: string) => {
   return <Folder className="w-4 h-4 text-[#008080]" />;
 };
 
+const DEFAULT_TERMS_LIST = [
+  '50% Advance on order confirmation.',
+  'Balance 50% before dispatch.',
+  'Work completion subject to site readiness.',
+];
+
+// `data.termsList` is the current draft shape (one point per array entry).
+// `data.termsAndConditions` / `quotation.termsAndConditions` is the legacy/
+// persisted single-string shape (also what's saved to the DB) — parse it into
+// points so old drafts and already-saved quotations migrate cleanly into the
+// point-wise editor instead of showing one giant run-on field.
+const resolveTermsList = (data: any, quotation: Quotation): string[] => {
+  if (Array.isArray(data?.termsList) && data.termsList.length > 0) return data.termsList;
+  if (data?.termsAndConditions) return parseTermsToList(data.termsAndConditions);
+  if (quotation.termsAndConditions) return parseTermsToList(quotation.termsAndConditions);
+  return DEFAULT_TERMS_LIST;
+};
+
 const loadSavedBuilderDraft = (quotation: Quotation) => {
   const defaults = {
     discountPercent: 0,
     discountType: '%' as const,
     paymentTerms: '50% Advance, 50% After Completion',
-    termsAndConditions: '1. 50% Advance on order confirmation.\n2. Balance 50% before dispatch.\n3. Work completion subject to site readiness.',
+    termsList: DEFAULT_TERMS_LIST,
     items: [] as CommercialItem[],
   };
   try {
@@ -224,14 +243,14 @@ const loadSavedBuilderDraft = (quotation: Quotation) => {
             discountPercent: typeof data.discountPercent === 'number' ? data.discountPercent : 0,
             discountType: data.discountType === 'flat' ? ('flat' as const) : ('%' as const),
             paymentTerms: data.paymentTerms || defaults.paymentTerms,
-            termsAndConditions: data.termsAndConditions || defaults.termsAndConditions,
+            termsList: resolveTermsList(data, quotation),
             items: init.items,
           };
         }
         return {
           ...defaults,
           paymentTerms: quotation.paymentTerms || defaults.paymentTerms,
-          termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions,
+          termsList: resolveTermsList(null, quotation),
           items: init.items,
         };
       }
@@ -243,7 +262,7 @@ const loadSavedBuilderDraft = (quotation: Quotation) => {
   return {
     ...defaults,
     paymentTerms: quotation.paymentTerms || defaults.paymentTerms,
-    termsAndConditions: quotation.termsAndConditions || defaults.termsAndConditions,
+    termsList: resolveTermsList(null, quotation),
     items: fallback.items,
   };
 };
@@ -267,7 +286,8 @@ export const NexveltQuoteProBuilder: React.FC = () => {
   const [discountPercent, setDiscountPercent] = useState<number>(initialDraft.discountPercent);
   const [discountType, setDiscountType] = useState<'%' | 'flat'>(initialDraft.discountType);
   const [paymentTerms, setPaymentTerms] = useState<string>(initialDraft.paymentTerms);
-  const [termsAndConditions, setTermsAndConditions] = useState<string>(initialDraft.termsAndConditions);
+  const [termsList, setTermsList] = useState<string[]>(initialDraft.termsList.length ? initialDraft.termsList : ['']);
+  const termPointRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Commercial Items State
   const [items, setItems] = useState<CommercialItem[]>(initialDraft.items);
@@ -298,14 +318,14 @@ export const NexveltQuoteProBuilder: React.FC = () => {
   useEffect(() => {
     try {
       setQuotationItems(items);
-      updateTermsAndConditions(termsAndConditions);
+      updateTermsAndConditions(formatTermsList(termsList));
       updatePaymentTerms(paymentTerms);
       const payload = {
         quotationId: useQuotationStore.getState().currentQuotation.id,
         discountPercent,
         discountType,
         paymentTerms,
-        termsAndConditions,
+        termsList,
         items,
         updatedAt: new Date().toISOString(),
       };
@@ -315,7 +335,7 @@ export const NexveltQuoteProBuilder: React.FC = () => {
     } catch (err) {
       console.error('Failed to save quotation draft to storage:', err);
     }
-  }, [discountPercent, discountType, paymentTerms, termsAndConditions, items, setQuotationItems, updateTermsAndConditions, updatePaymentTerms]);
+  }, [discountPercent, discountType, paymentTerms, termsList, items, setQuotationItems, updateTermsAndConditions, updatePaymentTerms]);
 
   // A different quotation was loaded into the store while the builder is mounted
   // (e.g. opened from Recent Quotes): show that quotation, not the previous items.
@@ -332,9 +352,10 @@ export const NexveltQuoteProBuilder: React.FC = () => {
       draft = null;
     }
     setItems(resolveBuilderInit(draft, q).items);
-    setTermsAndConditions(q.termsAndConditions || initialDraft.termsAndConditions);
+    const nextTermsList = q.termsAndConditions ? parseTermsToList(q.termsAndConditions) : initialDraft.termsList;
+    setTermsList(nextTermsList.length ? nextTermsList : ['']);
     setPaymentTerms(q.paymentTerms || initialDraft.paymentTerms);
-  }, [activeQuotationId, initialDraft.termsAndConditions, initialDraft.paymentTerms]);
+  }, [activeQuotationId, initialDraft.termsList, initialDraft.paymentTerms]);
 
   // The Quote Pro builder has no inputs for additional charges. Quotations created
   // before the defaults were zeroed carry a hidden 3,000 + 1,500 (exactly the old
@@ -1114,18 +1135,68 @@ export const NexveltQuoteProBuilder: React.FC = () => {
               />
             </div>
 
-            {/* Terms & Conditions */}
+            {/* Terms & Conditions — one point per field, so a point can never
+                be typed/pasted without a line break before the next number. */}
             <div>
-              <label htmlFor="nqp-terms-conditions" className="text-xs font-bold text-[#4B5563] block mb-1">
+              <label className="text-xs font-bold text-[#4B5563] block mb-1">
                 Terms & Conditions
               </label>
-              <textarea
-                id="nqp-terms-conditions"
-                rows={3}
-                value={termsAndConditions}
-                onChange={(e) => setTermsAndConditions(e.target.value)}
-                className="w-full bg-white border border-[#E2E8F0] rounded-lg p-2.5 text-xs text-[#111827] font-medium focus:outline-none focus:border-[#00D9D9] leading-relaxed"
-              />
+              <div className="space-y-1.5">
+                {termsList.map((point, idx) => (
+                  <div key={idx} className="flex items-start gap-1.5">
+                    <span className="h-9 w-5 shrink-0 flex items-center justify-end text-xs font-bold text-[#4B5563]">
+                      {idx + 1}.
+                    </span>
+                    <input
+                      ref={(el) => { termPointRefs.current[idx] = el; }}
+                      type="text"
+                      value={point}
+                      placeholder={`Point ${idx + 1}`}
+                      onChange={(e) => {
+                        const next = [...termsList];
+                        next[idx] = e.target.value;
+                        setTermsList(next);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const next = [...termsList];
+                          next.splice(idx + 1, 0, '');
+                          setTermsList(next);
+                          requestAnimationFrame(() => termPointRefs.current[idx + 1]?.focus());
+                        } else if (e.key === 'Backspace' && point === '' && termsList.length > 1) {
+                          e.preventDefault();
+                          const next = termsList.filter((_, i) => i !== idx);
+                          setTermsList(next);
+                          const focusIdx = Math.max(0, idx - 1);
+                          requestAnimationFrame(() => termPointRefs.current[focusIdx]?.focus());
+                        }
+                      }}
+                      className="flex-1 h-9 bg-white border border-[#E2E8F0] rounded-lg px-3 text-xs text-[#111827] font-medium focus:outline-none focus:border-[#00D9D9]"
+                    />
+                    {termsList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setTermsList(termsList.filter((_, i) => i !== idx))}
+                        title="Remove point"
+                        className="h-9 w-9 shrink-0 flex items-center justify-center text-[#9CA3AF] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTermsList([...termsList, '']);
+                  requestAnimationFrame(() => termPointRefs.current[termsList.length]?.focus());
+                }}
+                className="mt-2 flex items-center gap-1 text-xs font-bold text-[#008080] hover:text-[#00D9D9] cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Point
+              </button>
             </div>
 
             {/* Print & PDF Action Buttons */}

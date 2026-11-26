@@ -4,6 +4,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { useCompanyStore } from '@/store/useCompanyStore';
 import { formatINR } from '@/utils/currency';
 import { groupItemsBySpaceAndType, resolveItemSpecification, resolveItemType } from '@/utils/quotationGrouping';
+import { parseTermsToList } from '@/utils/termsFormatting';
 
 const UNIT_SUFFIX: Record<string, string> = {
   mm: ' mm',
@@ -21,18 +22,6 @@ const formatDimension = (value: unknown, valueFt: number | undefined, unit: stri
   }
   if (valueFt) return `${valueFt.toFixed(1)}'`;
   return value ? String(value) : '-';
-};
-
-// Numbered terms are sometimes typed/pasted as one continuous line (e.g.
-// "3. foo 4. bar 5.baz") instead of one point per line. Split on each "N."
-// marker — but not a decimal like "1.5" — so every point always prints on
-// its own line regardless of how it was entered.
-const splitTermsIntoLines = (text: string | undefined): string[] => {
-  if (!text) return [];
-  return text
-    .split(/(?=\d{1,2}\.(?!\d))/g)
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
 };
 
 export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
@@ -63,7 +52,7 @@ export const A4PrintableInvoice = forwardRef<HTMLDivElement>((_, ref) => {
   const grandTotal = activeSummary?.grandTotal || 0;
   const activePaymentTerms = isQuotationActive ? currentQuotation.paymentTerms : (project as any)?.paymentTerms;
   const activeTermsAndConditions = isQuotationActive ? currentQuotation.termsAndConditions : (project as any)?.termsAndConditions;
-  const termsLines = splitTermsIntoLines(activeTermsAndConditions);
+  const termsLines = parseTermsToList(activeTermsAndConditions).map((t, i) => `${i + 1}. ${t}`);
 
   // Use the shared grouping utility: Space → Item Type → Items
   const spaceGroups = groupItemsBySpaceAndType(activeItems, activeSpaces);
