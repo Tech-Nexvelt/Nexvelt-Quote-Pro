@@ -161,6 +161,34 @@ export const QuotationService = {
     }
   },
 
+  async deleteQuotation(
+    companyId: string,
+    quotationNumber: string
+  ): Promise<{ success: boolean; error?: string }> {
+    logger.info('Deleting quotation', { companyId, quotationNumber });
+    if (!isSupabaseConfigured()) return { success: true };
+
+    try {
+      // Note: the tenant_isolation_quotations RLS policy is a single `FOR ALL
+      // USING (... AND deleted_at IS NULL)` with no separate WITH CHECK, so an
+      // UPDATE that sets deleted_at always fails RLS (the post-update row no
+      // longer satisfies the implicit WITH CHECK). A hard DELETE only needs the
+      // USING clause to hold against the row's pre-delete state, so it works;
+      // quotation_items cascades via its FK ON DELETE CASCADE.
+      const { error } = await supabase
+        .from('quotations')
+        .delete()
+        .eq('company_id', companyId)
+        .eq('quotation_number', quotationNumber);
+
+      if (error) throw error;
+      return { success: true };
+    } catch (err: any) {
+      logger.error('Quotation delete failed', { error: err?.message });
+      return { success: false, error: err?.message || 'Delete failed' };
+    }
+  },
+
   async updateQuotationStatus(
     companyId: string,
     quotationId: string,

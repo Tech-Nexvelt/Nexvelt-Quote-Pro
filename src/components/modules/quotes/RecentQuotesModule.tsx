@@ -261,8 +261,18 @@ export const RecentQuotesModule: React.FC = () => {
     navigate('/quotations');
   };
 
-  const handleDelete = (quote: CombinedQuote) => {
+  const handleDelete = async (quote: CombinedQuote) => {
     deleteSavedQuotation(quote.id);
+    setDbQuotations((prev) => prev.filter((d) => d.quotation_number !== quote.quotationNumber));
+
+    if (quote.source !== 'local') {
+      const result = await QuotationService.deleteQuotation(companyId, quote.quotationNumber);
+      if (!result.success) {
+        addToast({ type: 'warning', title: 'Partial Delete', message: `Removed locally. DB delete failed: ${result.error}` });
+        return;
+      }
+    }
+
     addToast({ type: 'info', title: 'Quotation Deleted', message: `Removed ${quote.quotationNumber}.` });
   };
 
